@@ -10,8 +10,8 @@ The agent runs a tool only after an `allow` decision, while the turn is active. 
 
 | Layer | Source | Responsibility |
 | --- | --- | --- |
-| Domain | [src/domain/permission.ts](../src/domain/permission.ts) | Defines the rules and returns a verdict. |
-| Application | [src/app/permission.ts](../src/app/permission.ts) | Requests approval for `ask` and checks cancellation. |
+| Domain | [src/app/permission/rules.ts](../src/app/permission/rules.ts) | Defines the rules and returns a verdict. |
+| Application | [src/app/permission/check.ts](../src/app/permission/check.ts) | Requests approval for `ask` and checks cancellation. |
 | Adapter | [src/adapter/bash.ts](../src/adapter/bash.ts) | Parses Bash commands and extracts facts from the syntax tree. |
 | Adapter | [src/adapter/cli.ts](../src/adapter/cli.ts) | Supplies the workspace, parser, and terminal approval callback. |
 
@@ -132,7 +132,7 @@ The gate does not track data flow. Its limits include:
 
 ## Tests
 
-- [Domain tests](../src/domain/permission.test.ts) check verdict priority, missing syntax, and workspace paths.
-- [Application tests](../src/app/permission.test.ts) check approval decisions, cancellation, and approval errors.
+- [Domain tests](../src/app/permission/rules.test.ts) check verdict priority, missing syntax, and workspace paths.
+- [Application tests](../src/app/permission/check.test.ts) check approval decisions, cancellation, and approval errors.
 - [Parser tests](../src/adapter/bash.test.ts) check Bash rules with command strings and nested syntax.
 - [CLI tests](../src/main.test.ts) check cancellation during requests, tool execution, and approval.

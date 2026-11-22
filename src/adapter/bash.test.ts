@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bashVerdict as evaluateBash } from "../domain/permission.ts";
+import { bashVerdict as evaluateBash } from "../app/permission/rules.ts";
 import { parseBash } from "./bash.ts";
 
 const bashVerdict = (commands: string) => evaluateBash(parseBash(commands));

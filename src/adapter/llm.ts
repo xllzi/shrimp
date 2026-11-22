@@ -2,8 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Message as AnthropicMessage, MessageParam } from "@anthropic-ai/sdk/resources/messages/messages";
 import OpenAI from "openai";
 import type { Responses } from "openai/resources/responses";
-import type { AssistantMessage, InvalidToolCall, Message, ToolCall, Usage } from "../domain/agent.ts";
-import { type ToolDefinition, parseToolArguments } from "../domain/tools.ts";
+import type { AssistantMessage, InvalidToolCall, Message, ToolCall, Usage } from "../app/agent/types.ts";
+import { type ToolDefinition, parseToolArguments } from "../app/tools/definitions.ts";
 
 export type ModelTextEvent =
     | { type: "text.delta"; text: string }

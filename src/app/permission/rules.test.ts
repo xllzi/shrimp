@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ToolCall } from "./agent.ts";
-import { bashVerdict, evaluatePermission } from "./permission.ts";
+import type { ToolCall } from "../agent/types.ts";
+import { bashVerdict, evaluatePermission } from "./rules.ts";
 
 test("denial outranks approval requests and retains all Bash findings", () => {
     assert.deepEqual(bashVerdict({

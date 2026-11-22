@@ -1,4 +1,4 @@
-import type { AssistantMessage, State } from "../domain/agent.ts";
+import type { AssistantMessage, State } from "./types.ts";
 
 /** Add the usage from one model response to the totals in the supplied state. */
 export function countTokenUsage(response: AssistantMessage, state: State) {

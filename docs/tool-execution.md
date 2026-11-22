@@ -9,13 +9,30 @@ Shrimp gives the model four tools. The model requests a tool call. The agent run
 | `write_file` | `filePath`, `content` | `write file successfully` |
 | `edit_file` | `filePath`, `oldText`, `newText` | `replace text successfully` |
 
+## Tool registration
+
+Each tool object in [handlers.ts](../src/app/tools/handlers.ts) contains a description, a Zod schema, and a handler.
+The [registry](../src/app/tools/registry.ts) pairs each tool name with its object once. For example, the name `read_file` selects `readFileTool`.
+At startup, the registry builds `TOOL_DEFINITIONS` from these entries. Each definition contains the name, description, and JSON Schema for the arguments.
+
 ## From tool call to result
 
-1. The model adapter parses the arguments and checks that they form a JSON object. If this check fails, the agent records the error as the result. It does not run hooks or permission checks for that call.
-2. The agent processes calls in their order in the model response. For a call with object arguments, it runs the `PreToolUse` hook. It checks permission on the resulting call.
-3. If a rule returns `ask`, the approval flow waits for the user's decision. It returns `allow` or `deny` to the agent.
-4. If permission is `allow` and the turn is active, `runTool` selects a handler from `TOOL_HANDLERS`. The handler checks its arguments and returns `{ output, status }`. If permission is `deny`, the agent skips execution and uses the denial message as the result.
-5. If the turn is active, the `PostToolUse` hook can change the output text. The agent sends the status to trace and CLI output when enabled. It records the output text with the tool call ID for the next model request.
+The agent processes tool calls in the order they appear in the model response.
+If the model adapter cannot parse the arguments as a JSON object, the agent records an error and skips the hooks and permission check.
+
+For a call with object arguments, the agent runs the `PreToolUse` hook and checks permission on the resulting call.
+If a rule returns `ask`, the agent waits for the user's decision.
+If the decision is `deny`, the agent uses the denial message as the output.
+
+If the decision is `allow` and the turn is active, `runTool` looks up the tool name in the registry.
+For an unknown name, it returns the status `error` and the output `Unknown tool: <name>`, where `<name>` is the requested tool name.
+For a known name, it calls the handler on the tool object.
+The handler checks the arguments against the same Zod schema that supplied the model definition.
+If the arguments fail this check, the handler returns the status `invalid_arguments`.
+
+After an allowed or denied call, the `PostToolUse` hook can change the output text if the turn is still active.
+The agent sends the final status to each configured trace or CLI output callback.
+It records the output text with the tool call ID for the next model request.
 
 The [permission rules](bash-permission-gate.md) check Bash commands and paths for `write_file` and `edit_file`. The CLI supplies its working directory as the workspace when it starts the session. The file rule resolves relative paths against that workspace and requests approval for paths outside it.
 
@@ -67,9 +84,9 @@ The agent records a cancellation result for the interrupted call. It also record
 
 Source files:
 
-- [Agent loop](../src/app/agent.ts)
-- [Tool handlers](../src/app/tools.ts)
-- [Permission rules](../src/domain/permission.ts)
-- [Approval flow](../src/app/permission.ts)
+- [Agent loop](../src/app/agent/loop.ts)
+- [Tool handlers](../src/app/tools/handlers.ts)
+- [Permission rules](../src/app/permission/rules.ts)
+- [Approval flow](../src/app/permission/check.ts)
 - [Terminal approval](../src/adapter/cli.ts)
 - [Entry point](../src/main.ts)

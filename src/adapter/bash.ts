@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { Language, Parser, type Node as SyntaxNode } from "web-tree-sitter";
-import type { BashNode, BashSyntax } from "../domain/permission.ts";
+import type { BashNode, BashSyntax } from "../app/permission/rules.ts";
 
 // parse bash into a syntax tree; both wasm files ship inside the packages
 const require = createRequire(import.meta.url);

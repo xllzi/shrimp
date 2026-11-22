@@ -1,4 +1,4 @@
-import type { AssistantMessage, Message, UserMessage } from "../domain/agent.ts";
+import type { AssistantMessage, Message, UserMessage } from "../app/agent/types.ts";
 import type { Message as AnthropicMessage } from "@anthropic-ai/sdk/resources/messages/messages";
 import assert from "node:assert/strict";
 import test from "node:test";

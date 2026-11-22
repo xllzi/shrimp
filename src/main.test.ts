@@ -9,7 +9,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import type { TraceEvent } from "./app/trace.ts";
+import type { TraceEvent } from "./app/agent/trace.ts";
 
 const transport = `
 let requests = 0;

@@ -1,9 +1,9 @@
-import { type ModelConfig, type ModelTextEvent, llmStream } from "../adapter/llm.ts";
-import type { AssistantMessage, InvalidToolCall, State, ToolCall, ToolResultMessage } from "../domain/agent.ts";
+import { type ModelConfig, type ModelTextEvent, llmStream } from "../../adapter/llm.ts";
+import type { AssistantMessage, InvalidToolCall, State, ToolCall, ToolResultMessage } from "./types.ts";
 import { applyModelResponse, applyPostToolUse, applyPreToolUse, applyStop } from "./hooks.ts";
-import { TOOL_DEFINITIONS } from "../domain/tools.ts";
-import type { PermissionCheck } from "./permission.ts";
-import { runTool, type ToolCallStatus } from "./tools.ts";
+import { runTool, TOOL_DEFINITIONS } from "../tools/registry.ts";
+import type { PermissionCheck } from "../permission/check.ts";
+import type { ToolCallStatus } from "../tools/handlers.ts";
 import { createRunTrace, type EmitTrace, type RunStopReason, type TraceSink } from "./trace.ts";
 
 const MODEL: ModelConfig = {

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { TraceSink } from "../app/trace.ts";
+import type { TraceSink } from "../app/agent/trace.ts";
 
 /** If a file operation fails, warn once and skip later writes. The agent continues the session. */
 export function createJsonlTraceSink(directory: string): TraceSink {

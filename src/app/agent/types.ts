@@ -1,4 +1,4 @@
-import type { LlmApi } from "../adapter/llm.ts";
+import type { LlmApi } from "../../adapter/llm.ts";
 
 export type Message = UserMessage | AssistantMessage | ToolResultMessage;
 

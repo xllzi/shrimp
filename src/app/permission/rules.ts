@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ToolCall } from "./agent.ts";
+import type { ToolCall } from "../agent/types.ts";
 
 /**
  * permission gate

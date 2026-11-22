@@ -1,9 +1,9 @@
 import readline from "node:readline/promises";
-import { agentLoop, type AgentOutputEvent } from "../app/agent.ts";
-import { applyUserPromptSubmit } from "../app/hooks.ts";
-import { createPermissionCheck } from "../app/permission.ts";
-import type { TraceSink } from "../app/trace.ts";
-import type { State } from "../domain/agent.ts";
+import { agentLoop, type AgentOutputEvent } from "../app/agent/loop.ts";
+import { applyUserPromptSubmit } from "../app/agent/hooks.ts";
+import { createPermissionCheck } from "../app/permission/check.ts";
+import type { TraceSink } from "../app/agent/trace.ts";
+import type { State } from "../app/agent/types.ts";
 import { parseBash } from "./bash.ts";
 
 export async function runCli(traceSink?: TraceSink): Promise<void> {

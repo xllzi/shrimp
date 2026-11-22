@@ -1,12 +1,12 @@
-import { parseBash } from "../adapter/bash.ts";
-import { createPermissionCheck } from "./permission.ts";
+import { parseBash } from "../../adapter/bash.ts";
+import { createPermissionCheck } from "../permission/check.ts";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { messageToResponseInput, LLM_ADAPTERS, type LlmApi, type LlmCallOptions, type LlmRequest, type ModelTextEvent, responseOutputToMessage } from "../adapter/llm.ts";
-import type { AssistantMessage, Message, State } from "../domain/agent.ts";
+import { messageToResponseInput, LLM_ADAPTERS, type LlmApi, type LlmCallOptions, type LlmRequest, type ModelTextEvent, responseOutputToMessage } from "../../adapter/llm.ts";
+import type { AssistantMessage, Message, State } from "./types.ts";
 import { onPostToolUse, onPreToolUse } from "./hooks.ts";
-import { TOOL_HANDLERS, type ToolExecutionResult, type ToolFn } from "./tools.ts";
-import { agentLoop as runAgentLoop, type AgentOutputEvent } from "./agent.ts";
+import { bashTool, readFileTool, type ToolExecutionResult, type ToolFn } from "../tools/handlers.ts";
+import { agentLoop as runAgentLoop, type AgentOutputEvent } from "./loop.ts";
 import type { TraceEvent } from "./trace.ts";
 
 const permissionCheck = createPermissionCheck({
@@ -87,8 +87,8 @@ test("the model can correct invalid JSON while valid calls in the same response 
         });
         return reply;
     });
-    const read = t.mock.method(TOOL_HANDLERS, "read_file", async () => ({ output: "The sibling tool completed.", status: "completed" }));
-    const bash = t.mock.method(TOOL_HANDLERS, "bash", async (..._args: Parameters<ToolFn>) => ({ output: "The corrected tool completed.", status: "completed" }));
+    const read = t.mock.method(readFileTool, "handler", async () => ({ output: "The sibling tool completed.", status: "completed" }));
+    const bash = t.mock.method(bashTool, "handler", async (..._args: Parameters<ToolFn>) => ({ output: "The corrected tool completed.", status: "completed" }));
 
     const state = { messages, loopCount: 0, readFileHashes: new Map<string, string>(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
     assert.deepEqual(await agentLoop(state), { stop_reason: "completed", message: reply });
@@ -163,7 +163,7 @@ test("cancellation skips pending tools and keeps their result messages", async (
             { type: "toolCall", id: "second", name: "read_file", arguments: { filePath: "second" } },
         ],
     }));
-    const tool = t.mock.method(TOOL_HANDLERS, "read_file", async () => {
+    const tool = t.mock.method(readFileTool, "handler", async () => {
         controller.abort();
         return { output: "The first tool completed.", status: "completed" };
     });
@@ -195,7 +195,7 @@ test("cancellation reaches the active tool, skips later tools and hooks, and all
         if (call.id === "active-cancel" || call.id === "pending-cancel") postCalls++;
         return output;
     });
-    const tool = t.mock.method(TOOL_HANDLERS, "read_file", async (_args: unknown, receivedState: State, signal?: AbortSignal) => {
+    const tool = t.mock.method(readFileTool, "handler", async (_args: unknown, receivedState: State, signal?: AbortSignal) => {
         assert.equal(receivedState, state);
         assert.equal(signal, controller.signal);
         started.resolve();
@@ -233,7 +233,7 @@ test("cancellation during a pre-tool hook prevents tool execution", async (t) =>
         role: "assistant", usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 },
         content: [{ type: "toolCall", id: "cancel-in-hook", name: "read_file", arguments: { filePath: "unused" } }],
     }));
-    const tool = t.mock.method(TOOL_HANDLERS, "read_file", async () => ({ output: "Unexpected execution.", status: "completed" }));
+    const tool = t.mock.method(readFileTool, "handler", async () => ({ output: "Unexpected execution.", status: "completed" }));
 
     assert.deepEqual(await agentLoop({ messages, loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } }, controller.signal), { stop_reason: "cancelled" });
     assert.equal(tool.mock.callCount(), 0);
@@ -248,7 +248,7 @@ test("ordinary tool errors remain tool results and a headless run has no stdout"
         if (requests++ > 0) return reply;
         return { role: "assistant", usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 }, content: [{ type: "toolCall", id: "failure", name: "read_file", arguments: { filePath: "missing" } }] };
     });
-    t.mock.method(TOOL_HANDLERS, "read_file", async () => { throw new Error("Read failed."); });
+    t.mock.method(readFileTool, "handler", async () => { throw new Error("Read failed."); });
 
     assert.deepEqual(await agentLoop({ messages, loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } }), { stop_reason: "completed", message: reply });
     assert.equal(stdout.mock.callCount(), 0);

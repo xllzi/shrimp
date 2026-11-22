@@ -1,5 +1,5 @@
-import type { ToolCall } from "../domain/agent.ts";
-import { evaluatePermission, type Approval, type BashSyntax, type PermissionDecision } from "../domain/permission.ts";
+import type { ToolCall } from "../agent/types.ts";
+import { evaluatePermission, type Approval, type BashSyntax, type PermissionDecision } from "./rules.ts";
 
 export type PermissionCheck = (call: ToolCall, signal?: AbortSignal) => Promise<PermissionDecision>;
 

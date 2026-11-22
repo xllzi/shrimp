@@ -1,6 +1,6 @@
 # LLM abstraction
 
-`src/domain/agent.ts` defines the message format that the agent loop stores in its history. The adapters in `src/adapter/llm.ts` convert between this format and each provider's API.
+`src/app/agent/types.ts` defines the message format that the agent loop stores in its history. The adapters in `src/adapter/llm.ts` convert between this format and each provider's API.
 
 ## Contract
 
@@ -35,7 +35,9 @@ OpenAI reasoning stores its provider item in `thinkingSignature`. Anthropic thin
 
 The converters do not preserve every provider content type. User messages and tool results contain text only. An OpenAI refusal becomes assistant text in Anthropic history. Provider-specific thinking from the other API does not enter the request.
 
-`src/domain/tools.ts` supplies provider-neutral tool definitions. `parseToolArguments` requires provider tool arguments to decode to an object. Each tool handler checks its own argument schema before it uses the arguments.
+The agent loop passes `TOOL_DEFINITIONS` to the selected adapter. The OpenAI adapter sends each argument schema in `parameters`. The Anthropic adapter sends it in `input_schema`.
+
+On the return path, `parseToolArguments` checks that the arguments form a JSON object. After permission approval, the tool handler checks the fields against its schema. See [Tool execution](tool-execution.md#tool-registration).
 
 ## Tests
 

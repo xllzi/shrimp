@@ -1,4 +1,4 @@
-import type { AssistantMessage, Message, State, ToolCall } from "../domain/agent.ts";
+import type { AssistantMessage, Message, State, ToolCall } from "./types.ts";
 
 /** Loop state a prompt handler can see. */
 export type UserPromptCtx = {

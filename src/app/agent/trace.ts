@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { InvalidToolCall, ToolCall, Usage } from "../domain/agent.ts";
-import type { ToolCallStatus } from "./tools.ts";
+import type { InvalidToolCall, ToolCall, Usage } from "./types.ts";
+import type { ToolCallStatus } from "../tools/handlers.ts";
 
 export type RunStopReason = "completed" | "cancelled" | "model_error" | "error";
 

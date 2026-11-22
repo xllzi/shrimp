@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ToolCall } from "../domain/agent.ts";
-import { allowAllPermissionCheck, createPermissionCheck } from "./permission.ts";
+import type { ToolCall } from "../agent/types.ts";
+import { allowAllPermissionCheck, createPermissionCheck } from "./check.ts";
 
 const call: ToolCall = { type: "toolCall", id: "1", name: "bash", arguments: { commands: "a command" } };
 
