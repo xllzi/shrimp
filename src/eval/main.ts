@@ -86,7 +86,7 @@ async function main() {
             signal: interrupted.signal,
         }, async environment => {
             const signal = AbortSignal.any([interrupted.signal, AbortSignal.timeout(timeout)]);
-            const prompt = `Resolve this issue by editing files in the current repository. Leave your changes in the checkout.\n\n${task.problem_statement}`;
+            const prompt = `Resolve the issue at /workspace. Use the tools and dependencies available locally. Leave your changes in the checkout.\n\n${task.problem_statement}`;
             const result = await runEvalCase(prompt, {
                 environment,
                 signal,
