@@ -23,10 +23,12 @@ def positive_int(value):
     return number
 
 
-def run_case(row, directory, timeout):
+def run_case(row, directory, timeout, image=None):
     directory.mkdir()
     checkout = directory / "checkout"
     case_file = directory / "case.json"
+    # Shrimp uses these fields to generate a prediction.
+    # SWE-bench reads the grading data from the dataset.
     fields = ("instance_id", "base_commit", "problem_statement")
     case_file.write_text(json.dumps({key: row[key] for key in fields}), encoding="utf-8")
 
@@ -35,6 +37,7 @@ def run_case(row, directory, timeout):
     try:
         with checkout_log.open("w", encoding="utf-8") as log:
             env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+            # Shrimp uses this clean checkout to make the container snapshot.
             commands = [
                 ["git", "init", "-q", str(checkout)],
                 git + ["fetch", "--depth=1", f"https://github.com/{row['repo']}.git", row["base_commit"]],
@@ -47,14 +50,21 @@ def run_case(row, directory, timeout):
 
     output = directory / "runs"
     stderr_path = directory / "shrimp.stderr.log"
+    command = ["npm", "run", "--silent", "eval", "--", str(case_file), str(checkout), str(output),
+               "--timeout-seconds", str(timeout)]
+    # The `--image` flag selects the image for prediction generation.
+    # SWE-bench selects the grading images.
+    if image is not None:
+        command.extend(["--image", image])
     result = {}
     try:
         with stderr_path.open("w", encoding="utf-8") as log:
             completed = subprocess.run(
-                ["npm", "run", "--silent", "eval", "--", str(case_file), str(checkout), str(output),
-                 "--timeout-seconds", str(timeout)],
+                command,
                 cwd=ROOT, stdout=subprocess.PIPE, stderr=log, text=True,
             )
+        # Shrimp prints the run directory to stdout.
+        # Read the prediction from that directory.
         run_directory = Path(completed.stdout.strip())
         if run_directory.is_absolute() and run_directory.parent == output:
             result["shrimp_run"] = str(run_directory)
@@ -83,6 +93,7 @@ def main():
     selection.add_argument("--limit", type=positive_int, help="Run the first N instances in the test split.")
     selection.add_argument("--all", action="store_true", help="Run the full test split.")
     parser.add_argument("--timeout-seconds", type=positive_int, default=300, help="Shrimp timeout per instance.")
+    parser.add_argument("--image", help="Use this locally built Shrimp Docker image for generation.")
     parser.add_argument("--max-workers", type=positive_int, default=1, help="Parallel workers for official grading.")
     parser.add_argument("--output-root", type=Path, default=ROOT / ".artifacts" / "evals")
     args = parser.parse_args()
@@ -114,7 +125,7 @@ def main():
                 instance_id = row["instance_id"]
                 case_directory = directory / instance_id
                 print(f"[{index}/{len(rows)}] {instance_id}", flush=True)
-                result, prediction = run_case(row, case_directory, args.timeout_seconds)
+                result, prediction = run_case(row, case_directory, args.timeout_seconds, args.image)
                 if prediction is not None:
                     predictions.write(json.dumps(prediction) + "\n")
                     submitted += 1
@@ -125,6 +136,8 @@ def main():
         print("Shrimp produced no predictions. See generation.jsonl.", file=sys.stderr)
         return 1
 
+    # Use the new directory name as the run ID.
+    # SWE-bench uses the run ID to find prior reports.
     command = [
         sys.executable, "-m", "swebench.harness.run_evaluation",
         "--dataset_name", DATASET, "--split", SPLIT, "--predictions_path", str(predictions_path),

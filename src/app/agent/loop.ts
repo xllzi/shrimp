@@ -24,6 +24,7 @@ type AgentOutputSink = (event: AgentOutputEvent) => void;
  * Append each response and tool result to `messages` in place.
  * Return a separate result for a model error or a user cancellation.
  * If the caller supplies `onOutput`, send reply text, thinking text, and tool status to it.
+ * The caller can provide an executor for tools that run in a separate environment.
  */
 export async function agentLoop(
     state: State,
@@ -31,6 +32,7 @@ export async function agentLoop(
     signal?: AbortSignal,
     traceSink?: TraceSink,
     onOutput?: AgentOutputSink,
+    executeTool: typeof runTool = runTool,
 ): Promise<AgentLoopResult> {
     const trace = traceSink && createRunTrace(traceSink);
     // Use a monotonic clock to measure elapsed time.
@@ -38,7 +40,7 @@ export async function agentLoop(
     trace?.({ type: "run.started", model: MODEL.model });
     let stopReason: RunStopReason = "error";
     try {
-        const result = await runAgentLoop(state, permissionCheck, signal, trace, onOutput);
+        const result = await runAgentLoop(state, permissionCheck, executeTool, signal, trace, onOutput);
         stopReason = result.stop_reason;
         return result;
     } finally {
@@ -50,6 +52,7 @@ export async function agentLoop(
 async function runAgentLoop(
     state: State,
     permissionCheck: PermissionCheck,
+    executeTool: typeof runTool,
     signal?: AbortSignal,
     trace?: EmitTrace,
     onOutput?: AgentOutputSink,
@@ -96,7 +99,7 @@ async function runAgentLoop(
         if (toolCalls.length > 0) {
             // Run the tool calls in the order of the response.
             for (const call of toolCalls) {
-                const result = await executeToolCall(call, state, permissionCheck, signal, round, trace, onOutput);
+                const result = await executeToolCall(call, state, permissionCheck, executeTool, signal, round, trace, onOutput);
                 messages.push(result);
             }
             // The next model request includes all tool results from this response.
@@ -118,6 +121,7 @@ async function executeToolCall(
     call: ToolCall | InvalidToolCall,
     state: State,
     permissionCheck: PermissionCheck,
+    executeTool: typeof runTool,
     signal: AbortSignal | undefined,
     round: number,
     trace?: EmitTrace,
@@ -146,7 +150,7 @@ async function executeToolCall(
             const finding = await permissionCheck(call, signal);
             signal?.throwIfAborted();
             if (finding.permission === "allow") {
-                const result = await runTool(call, state, signal);
+                const result = await executeTool(call, state, signal);
                 output = result.output;
                 status = result.status;
             } else {

@@ -2,12 +2,11 @@ import { mkdir, mkdtemp, readFile, realpath, rename, writeFile } from "node:fs/p
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
 import { z } from "zod";
-import { parseBash } from "../adapter/bash.ts";
 import { createJsonlTraceSink } from "../adapter/trace.ts";
-import { createPermissionCheck } from "../app/permission/check.ts";
+import { withDockerEval } from "./docker.ts";
 import { runEvalCase } from "./runner.ts";
 
-const usage = "Usage: npm run eval -- <case.json> <checkout> [output-root] [--timeout-seconds 300]";
+const usage = "Usage: npm run eval -- <case.json> <checkout> [output-root] [--timeout-seconds 300] [--image IMAGE]";
 
 const instanceSchema = z.object({
     instance_id: z.string().min(1),
@@ -46,6 +45,7 @@ async function main() {
         options: {
             help: { type: "boolean", short: "h" },
             "timeout-seconds": { type: "string", default: "300" },
+            image: { type: "string" },
         },
     });
     if (values.help) {
@@ -64,7 +64,6 @@ async function main() {
     const input = await realpath(caseFile);
     if (inCheckout(checkout, input)) throw new Error("Place the case JSON outside the checkout.");
     const task = instanceSchema.parse(JSON.parse(await readFile(input, "utf8")));
-    // Use an absolute path for the results because the process changes its working directory.
     const output = resolve(outputRoot);
     if (inCheckout(checkout, output)) throw new Error("Place the evaluation output outside the checkout.");
     await mkdir(output, { recursive: true });
@@ -73,39 +72,42 @@ async function main() {
     const runDirectory = await mkdtemp(join(outputDirectory, "run-"));
     console.log(runDirectory);
 
-    // Run this entry point in a separate process for each checkout.
-    process.chdir(checkout);
     const interrupted = new AbortController();
     const interrupt = () => interrupted.abort();
-    process.once("SIGINT", interrupt);
-    process.once("SIGTERM", interrupt);
+    process.on("SIGINT", interrupt);
+    process.on("SIGTERM", interrupt);
     try {
-        const signal = AbortSignal.any([interrupted.signal, AbortSignal.timeout(timeout)]);
-        const result = await runEvalCase({
+        await withDockerEval({
+            checkout,
             baseCommit: task.base_commit,
-            prompt: `Resolve this issue by editing files in the current repository. Leave your changes in the checkout.\n\n${task.problem_statement}`,
-        }, {
-            signal,
-            traceSink: createJsonlTraceSink(join(runDirectory, "traces")),
-            permissionCheck: createPermissionCheck({ workspace: checkout, parseBash, askPermission: async () => "deny" }),
+            image: values.image,
+            signal: interrupted.signal,
+        }, async environment => {
+            const signal = AbortSignal.any([interrupted.signal, AbortSignal.timeout(timeout)]);
+            const prompt = `Resolve this issue by editing files in the current repository. Leave your changes in the checkout.\n\n${task.problem_statement}`;
+            const result = await runEvalCase(prompt, {
+                environment,
+                signal,
+                traceSink: createJsonlTraceSink(join(runDirectory, "traces")),
+            });
+
+            const model = { instance_id: task.instance_id, model_name_or_path: result.model };
+            await writeFile(join(runDirectory, "result.json"), JSON.stringify({
+                ...model,
+                attempt_id: result.attemptId,
+                stop_reason: result.stop_reason,
+                error: result.stop_reason === "model_error" ? String(result.error)
+                    : result.stop_reason === "cancelled" ? String(signal.reason) : undefined,
+            }, null, 2) + "\n", { mode: 0o600 });
+
+            if (result.stop_reason === "model_error") throw result.error;
+            if (result.stop_reason === "cancelled") throw signal.reason;
+
+            // When the prediction file appears, it contains a complete JSON line.
+            const pending = join(runDirectory, "predictions.tmp");
+            await writeFile(pending, JSON.stringify({ ...model, model_patch: result.patch }) + "\n", { mode: 0o600 });
+            await rename(pending, join(runDirectory, "predictions.jsonl"));
         });
-
-        const model = { instance_id: task.instance_id, model_name_or_path: result.model };
-        await writeFile(join(runDirectory, "result.json"), JSON.stringify({
-            ...model,
-            attempt_id: result.attemptId,
-            stop_reason: result.stop_reason,
-            error: result.stop_reason === "model_error" ? String(result.error)
-                : result.stop_reason === "cancelled" ? String(signal.reason) : undefined,
-        }, null, 2) + "\n", { mode: 0o600 });
-
-        if (result.stop_reason === "model_error") throw result.error;
-        if (result.stop_reason === "cancelled") throw signal.reason;
-
-        // When the prediction file appears, it contains a complete JSON line.
-        const pending = join(runDirectory, "predictions.tmp");
-        await writeFile(pending, JSON.stringify({ ...model, model_patch: result.patch }) + "\n", { mode: 0o600 });
-        await rename(pending, join(runDirectory, "predictions.jsonl"));
     } finally {
         process.off("SIGINT", interrupt);
         process.off("SIGTERM", interrupt);

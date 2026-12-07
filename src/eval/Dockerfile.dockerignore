@@ -1,0 +1,11 @@
+**
+!package.json
+!package-lock.json
+!src/
+!src/app/
+!src/app/tools/
+!src/app/tools/handlers.ts
+!src/app/tools/registry.ts
+!src/eval/
+!src/eval/checkout.ts
+!src/eval/worker.ts
