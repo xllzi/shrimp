@@ -40,7 +40,7 @@ sequenceDiagram
 This request runs `pwd` in the container. The model supplies `<tool-call-id>`.
 
 ```json
-{"type":"tool","call":{"id":"<tool-call-id>","name":"bash","arguments":{"commands":"pwd"}}}
+{"type":"tool","call":{"id":"<tool-call-id>","name":"bash","arguments":{"command":"pwd"}}}
 ```
 
 The worker sends this reply through `stdout`. `agentLoop` adds the tool result to the message history for the next model request.
@@ -59,9 +59,7 @@ Use a clean checkout at the dataset row's `base_commit`. Save `instance_id`, `ba
 npm run eval -- ./case.json /tmp/swe-checkout
 ```
 
-With Docker running, the eval runner builds `shrimp-eval:local` with Node.js, Bash, Git, and Python. Docker reuses the build cache on later invocations. The worker runs as the `node` user.
-
-For project-specific test dependencies, extend `shrimp-eval:local` and pass the name of the locally built image via `--image` to `npm run eval` or `scripts/swebench_lite.py`. Use `--timeout-seconds` to change the five-minute limit that starts after container setup.
+Set `image` in the case JSON to the official instance image to build a derived worker image. For a case without `image`, the runner builds `shrimp-eval:local` with Node.js, Bash, Git, and Python. Use `--image` to select a locally built worker image. Use `--timeout-seconds` to change the five-minute limit that starts after container setup.
 
 The runner uses Shrimp's current model and `.env`. When `.env` sets an Anthropic base URL and a key or token, the eval process takes the gateway, credentials, and custom headers from that file.
 
@@ -70,6 +68,25 @@ Each invocation prints a new directory under `.artifacts/eval`. Pass an optional
 - `predictions.jsonl` contains one SWE-bench prediction with `instance_id`, `model_name_or_path`, and `model_patch`. A completed run with no edits produces an empty patch.
 - `result.json` records the stop reason and links the instance to its `attempt_id`. Use that ID to find `traces/<attempt_id>.jsonl`.
 - The command exits with a failure status on a model error or cancellation. If `agentLoop` starts, the eval runner keeps the trace and writes `result.json`.
+
+## Run SWE-bench Lite
+
+The Lite script reads each instance's `image` from the dataset. The eval runner uses it to build the `swebench` target, and Docker caches the build layers. The worker uses the existing `testbed` Conda environment. `/testbed` points to the clean checkout in `/workspace`, so editable installs and tool calls see the same files.
+
+```bash
+python scripts/swebench_lite.py --instance-id sympy__sympy-20590
+```
+
+Use `--image` to override the image for prediction generation. Rebuild a prebuilt worker image when the tool interface changes. The SWE-bench evaluator selects its own grading image.
+
+```bash
+docker build --load --target swebench \
+  --build-arg SWEBENCH_IMAGE=swebench/sweb.eval.x86_64.sympy_1776_sympy-20590:latest \
+  --tag shrimp-eval:sympy-20590 --file src/eval/Dockerfile .
+
+python scripts/swebench_lite.py --instance-id sympy__sympy-20590 \
+  --image shrimp-eval:sympy-20590
+```
 
 ## Grade a SWE-bench Lite prediction
 

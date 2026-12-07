@@ -73,9 +73,10 @@ async function withWorker<T>(container: string, baseCommit: string, signal: Abor
     }
 }
 
-export async function withDockerEval<T>({ checkout, baseCommit, image, signal }: {
+export async function withDockerEval<T>({ checkout, baseCommit, baseImage, image, signal }: {
     checkout: string;
     baseCommit: string;
+    baseImage?: string;
     image?: string;
     signal: AbortSignal;
 }, run: (env: EvalEnvironment) => Promise<T>) {
@@ -84,8 +85,11 @@ export async function withDockerEval<T>({ checkout, baseCommit, image, signal }:
     try {
         const snapshot = join(staging, "base.git");
         await snapshotCheckout(checkout, baseCommit, snapshot, signal);
+        const buildOptions = baseImage === undefined
+            ? ["--tag", "shrimp-eval:local"]
+            : ["--target", "swebench", "--build-arg", `SWEBENCH_IMAGE=${baseImage}`];
         const workerImage = image ?? await docker([
-            "build", "--load", "--quiet", "--tag", "shrimp-eval:local", "--file", join(root, "src/eval/Dockerfile"), root,
+            "build", "--load", "--quiet", ...buildOptions, "--file", join(root, "src/eval/Dockerfile"), root,
         ], signal, 300_000);
         signal.throwIfAborted();
 

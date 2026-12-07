@@ -27,9 +27,8 @@ def run_case(row, directory, timeout, image=None):
     directory.mkdir()
     checkout = directory / "checkout"
     case_file = directory / "case.json"
-    # Shrimp uses these fields to generate a prediction.
-    # SWE-bench reads the grading data from the dataset.
-    fields = ("instance_id", "base_commit", "problem_statement")
+    # Use the instance image as the base for the Shrimp worker image.
+    fields = ("instance_id", "base_commit", "problem_statement", "image")
     case_file.write_text(json.dumps({key: row[key] for key in fields}), encoding="utf-8")
 
     checkout_log = directory / "checkout.log"
@@ -93,7 +92,7 @@ def main():
     selection.add_argument("--limit", type=positive_int, help="Run the first N instances in the test split.")
     selection.add_argument("--all", action="store_true", help="Run the full test split.")
     parser.add_argument("--timeout-seconds", type=positive_int, default=300, help="Shrimp timeout per instance.")
-    parser.add_argument("--image", help="Use this locally built Shrimp Docker image for generation.")
+    parser.add_argument("--image", help="Override the per-instance worker image with this locally built Shrimp image.")
     parser.add_argument("--max-workers", type=positive_int, default=1, help="Parallel workers for official grading.")
     parser.add_argument("--output-root", type=Path, default=ROOT / ".artifacts" / "evals")
     args = parser.parse_args()

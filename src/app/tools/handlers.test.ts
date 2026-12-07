@@ -15,6 +15,7 @@ function callTool(name: string, args: Record<string, unknown>, state: State, sig
 test("advertised tools dispatch by name and validate their advertised arguments", async () => {
     const state: State = { messages: [], loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
     assert.deepEqual(TOOL_DEFINITIONS.map(tool => tool.name), ["bash", "read_file", "write_file", "edit_file"]);
+    assert.deepEqual(TOOL_DEFINITIONS[0]?.parameters.required, ["command"]);
     for (const { name, parameters } of TOOL_DEFINITIONS) {
         const result = await callTool(name, {}, state);
         assert.equal(result.status, "invalid_arguments", name);
@@ -123,7 +124,7 @@ test("bash cancellation stops the shell and its child commands", { skip: process
     })();
     const state: State = { messages: [], loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
     const pending = callTool("bash", {
-        commands: `trap '' TERM; (sleep 0.2; printf leaked > '${leakedPath}') & printf ready > '${readyPath}'; wait`,
+        command: `trap '' TERM; (sleep 0.2; printf leaked > '${leakedPath}') & printf ready > '${readyPath}'; wait`,
     }, state, controller.signal);
     const rejected = assert.rejects(Promise.resolve(pending), error => error === controller.signal.reason);
     await ready;
@@ -132,13 +133,13 @@ test("bash cancellation stops the shell and its child commands", { skip: process
     assert.equal(getEventListeners(controller.signal, "abort").length, 0);
     await setTimeout(300);
     await assert.rejects(stat(leakedPath), { code: "ENOENT" });
-    assert.deepEqual(await callTool("bash", { commands: "printf recovered" }, state), { output: "recovered", status: "completed" });
+    assert.deepEqual(await callTool("bash", { command: "printf recovered" }, state), { output: "recovered", status: "completed" });
 });
 
 test("bash preserves stdout and reports command failures", async () => {
     const state: State = { messages: [], loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
-    assert.deepEqual(await callTool("bash", { commands: "printf hello" }, state), { output: "hello", status: "completed" });
-    assert.deepEqual(await callTool("bash", { commands: "printf failure >&2; exit 7" }, state), {
+    assert.deepEqual(await callTool("bash", { command: "printf hello" }, state), { output: "hello", status: "completed" });
+    assert.deepEqual(await callTool("bash", { command: "printf failure >&2; exit 7" }, state), {
         output: "Error: Bash command failed (7): failure",
         status: "error",
     });
@@ -148,7 +149,7 @@ test("a bash timeout reports a structured failure alongside the existing tool ou
     const state: State = { messages: [], loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
     t.mock.timers.enable({ apis: ["setTimeout"] });
 
-    const pending = runTool({ type: "toolCall", id: "timeout", name: "bash", arguments: { commands: "sleep 60" } }, state);
+    const pending = runTool({ type: "toolCall", id: "timeout", name: "bash", arguments: { command: "sleep 60" } }, state);
     t.mock.timers.tick(30_000);
 
     assert.deepEqual(await pending, { output: "Error: Bash command timed out after 30 seconds.", status: "timeout" });
@@ -161,7 +162,7 @@ for (const name of ["bash", "read_file", "write_file", "edit_file"] as const) {
         controller.abort("user-cancel");
         const state: State = { messages: [], loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
         await assert.rejects(Promise.resolve(callTool(name, {
-            filePath, commands: `printf changed > '${filePath}'`, content: "changed", oldText: "original", newText: "changed",
+            filePath, command: `printf changed > '${filePath}'`, content: "changed", oldText: "original", newText: "changed",
         }, state, controller.signal)), error => error === "user-cancel");
         assert.equal(await readFile(filePath, "utf8"), "original");
         assert.equal(state.readFileHashes.size, 0);

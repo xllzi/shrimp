@@ -3,7 +3,7 @@ import test from "node:test";
 import type { ToolCall } from "../agent/types.ts";
 import { allowAllPermissionCheck, createPermissionCheck } from "./check.ts";
 
-const call: ToolCall = { type: "toolCall", id: "1", name: "bash", arguments: { commands: "a command" } };
+const call: ToolCall = { type: "toolCall", id: "1", name: "bash", arguments: { command: "a command" } };
 
 test("allow-all accepts calls that interactive mode blocks or sends for approval", async () => {
     const outsideWrite: ToolCall = { ...call, name: "write_file", arguments: { filePath: "../outside.txt", content: "example" } };
@@ -32,8 +32,8 @@ test("allow and deny verdicts never request approval", async () => {
     for (const [name, expected] of [["pwd", "allow"], ["sudo", "deny"]] as const) {
         const check = createPermissionCheck({
             workspace: "/project",
-            parseBash: commands => {
-                assert.equal(commands, call.arguments.commands);
+            parseBash: command => {
+                assert.equal(command, call.arguments.command);
                 return { nodes: [{ type: "command", name, words: [] }], hasError: false };
             },
             askPermission: async () => { throw new Error("Unexpected approval"); },

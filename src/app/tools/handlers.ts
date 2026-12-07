@@ -14,7 +14,7 @@ export type ToolFn = (args: unknown, state: State, signal?: AbortSignal) => Tool
 export const bashTool = {
     description: "run bash commands",
     schema: z.object({
-        commands: z.string(),
+        command: z.string(),
     }),
     handler: async function runBash(args: unknown, state: State, signal?: AbortSignal): Promise<ToolExecutionResult> {
         signal?.throwIfAborted();
@@ -22,8 +22,8 @@ export const bashTool = {
         if (!res.success) {
             return { output: `bash parameters verification fail: ${z.prettifyError(res.error)}`, status: "invalid_arguments" };
         }
-        let commands = res.data.commands;
-        const child = spawn("bash", ["-c", commands], { detached: process.platform !== "win32" });
+        const { command } = res.data;
+        const child = spawn("bash", ["-c", command], { detached: process.platform !== "win32" });
         child.stdin.end();
         const kill = () => {
             // Stop the process group so pipelines and child commands stop too.

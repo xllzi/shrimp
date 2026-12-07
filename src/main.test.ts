@@ -30,13 +30,13 @@ globalThis.fetch = async (_input, init) => {
     }
     const tool = requests <= (phase === "trace" ? 1 : 2);
     const textIndex = phase === "trace" ? 1 : 0;
-    const commands = phase === "trace" ? "printf TRACE_%s TOOL_OUTPUT"
+    const command = phase === "trace" ? "printf TRACE_%s TOOL_OUTPUT"
         : phase === "permission" ? "bash -c 'sleep 60'"
         : "sleep 60 & printf ready > '" + process.env.TEST_TOOL_DIRECTORY + "/ready-" + requests + "'; wait";
     const events = tool ? [
         { type: "message_start", message: { id: "test", type: "message", role: "assistant", content: [], model: "test", stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 0 } } },
         { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "tool-" + requests, name: "bash", input: {} } },
-        { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ commands }) } },
+        { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ command }) } },
         { type: "content_block_stop", index: 0 },
         { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 1 } },
         { type: "message_stop" },
@@ -287,7 +287,7 @@ for (const mode of ["enabled", "disabled", "blocked"] as const) {
             [2, "completed", { input_tokens: 1, output_tokens: 1, cache_read_tokens: 0 }],
         ]);
         assert.deepEqual(first.flatMap(event => event.type === "tool.started" ? [[event.round, event.tool_call_id, event.tool_name, event.arguments]] : []), [
-            [1, "tool-1", "bash", { commands: "printf TRACE_%s TOOL_OUTPUT" }],
+            [1, "tool-1", "bash", { command: "printf TRACE_%s TOOL_OUTPUT" }],
         ]);
         assert.deepEqual(first.flatMap(event => event.type === "tool.finished" ? [[event.round, event.tool_call_id, event.tool_name, event.status]] : []), [
             [1, "tool-1", "bash", "completed"],

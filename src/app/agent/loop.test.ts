@@ -50,14 +50,14 @@ test("a model error returns its cause without an assistant message", async (t) =
 
 test("the model can correct invalid JSON while valid calls in the same response still run", async (t) => {
     const messages = history();
-    const invalidJson = '{"commands":';
+    const invalidJson = '{"command":';
     const first = responseOutputToMessage([
         { type: "function_call", call_id: "invalid", name: "bash", arguments: invalidJson },
         { type: "function_call", call_id: "non_object", name: "bash", arguments: "[]" },
         { type: "function_call", call_id: "valid", name: "read_file", arguments: '{"filePath":"sibling"}' },
     ]);
     const corrected = responseOutputToMessage([
-        { type: "function_call", call_id: "corrected", name: "bash", arguments: '{"commands":"pwd"}' },
+        { type: "function_call", call_id: "corrected", name: "bash", arguments: '{"command":"pwd"}' },
     ]);
     let requests = 0;
     t.mock.method(LLM_ADAPTERS, "anthropic-messages", async (request: LlmRequest) => {
@@ -95,7 +95,7 @@ test("the model can correct invalid JSON while valid calls in the same response 
     assert.equal(requests, 3);
     assert.equal(read.mock.callCount(), 1);
     assert.equal(bash.mock.callCount(), 1);
-    assert.deepEqual(bash.mock.calls[0]!.arguments, [{ commands: "pwd" }, state, undefined]);
+    assert.deepEqual(bash.mock.calls[0]!.arguments, [{ command: "pwd" }, state, undefined]);
     assert.equal(bash.mock.calls[0]!.arguments[1], state);
 });
 

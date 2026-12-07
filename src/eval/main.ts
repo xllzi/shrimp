@@ -12,6 +12,7 @@ const instanceSchema = z.object({
     instance_id: z.string().min(1),
     base_commit: z.string().min(1),
     problem_statement: z.string().min(1),
+    image: z.string().min(1).optional(),
 });
 
 function inCheckout(checkout: string, path: string): boolean {
@@ -80,6 +81,7 @@ async function main() {
         await withDockerEval({
             checkout,
             baseCommit: task.base_commit,
+            baseImage: task.image,
             image: values.image,
             signal: interrupted.signal,
         }, async environment => {

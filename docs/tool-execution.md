@@ -4,7 +4,7 @@ Shrimp gives the model four tools. The model requests a tool call. The agent run
 
 | Tool | String arguments | Result on success |
 | --- | --- | --- |
-| `bash` | `commands` | Standard output |
+| `bash` | `command` | Standard output |
 | `read_file` | `filePath` | File content as UTF-8 text |
 | `write_file` | `filePath`, `content` | `write file successfully` |
 | `edit_file` | `filePath`, `oldText`, `newText` | `replace text successfully` |
@@ -40,7 +40,7 @@ The file rule does not resolve symbolic links or check file access through Bash.
 
 ## Bash execution
 
-`runBash` calls `spawn` to start `bash -c` with `commands`. The handler closes the child's standard input and collects standard output and standard error separately.
+`runBash` calls `spawn` to start `bash -c` with `command`. The handler closes the child's standard input and collects standard output and standard error separately.
 
 ```text
 Node.js process (agent runtime, runBash, AbortController)

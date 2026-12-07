@@ -54,7 +54,7 @@ const providerOutput: Responses.ResponseOutputItem[] = [
         type: "function_call",
         call_id: "call_1",
         name: "bash",
-        arguments: "{\"commands\":\"pwd\"}",
+        arguments: "{\"command\":\"pwd\"}",
         status: "completed",
     },
 ];
@@ -80,7 +80,7 @@ const openAIAssistantMessage: AssistantMessage = {
             id: "call_1",
             itemId: "fc_1",
             name: "bash",
-            arguments: { commands: "pwd" },
+            arguments: { command: "pwd" },
         },
     ],
 };
@@ -104,7 +104,7 @@ test("canonical Agent messages become OpenAI Responses input items", () => {
             id: "fc_1",
             call_id: "call_1",
             name: "bash",
-            arguments: "{\"commands\":\"pwd\"}",
+            arguments: "{\"command\":\"pwd\"}",
         },
         { type: "function_call_output", call_id: "call_1", output: "/workspace/shrimp" },
     ]);
@@ -127,7 +127,7 @@ test("a fake Responses API result becomes one canonical assistant Message", () =
                 id: "call_1",
                 itemId: "fc_1",
                 name: "bash",
-                arguments: { commands: "pwd" },
+                arguments: { command: "pwd" },
             },
         ],
     });
@@ -151,7 +151,7 @@ test("Anthropic history keeps thinking and groups tool results as a user message
                     type: "toolCall",
                     id: "call_1",
                     name: "bash",
-                    arguments: { commands: "pwd" },
+                    arguments: { command: "pwd" },
                 },
             ],
         },
@@ -165,7 +165,7 @@ test("Anthropic history keeps thinking and groups tool results as a user message
             content: [
                 { type: "thinking", thinking: "I should inspect the directory.", signature: "anthropic-signature" },
                 { type: "redacted_thinking", data: "opaque-redacted-data" },
-                { type: "tool_use", id: "call_1", name: "bash", input: { commands: "pwd" } },
+                { type: "tool_use", id: "call_1", name: "bash", input: { command: "pwd" } },
             ],
         },
         {
@@ -182,7 +182,7 @@ test("an Anthropic response becomes one canonical assistant Message", () => {
             { type: "thinking", thinking: "Inspect the directory.", signature: "sig_1" },
             { type: "redacted_thinking", data: "opaque-data" },
             { type: "text", text: "I will inspect it.", citations: [] },
-            { type: "tool_use", id: "call_2", name: "bash", input: { commands: "pwd" }, caller: { type: "direct" } },
+            { type: "tool_use", id: "call_2", name: "bash", input: { command: "pwd" }, caller: { type: "direct" } },
         ],
     };
 
@@ -198,13 +198,13 @@ test("an Anthropic response becomes one canonical assistant Message", () => {
             },
             { type: "redactedThinking", data: "opaque-data" },
             { type: "text", text: "I will inspect it." },
-            { type: "toolCall", id: "call_2", name: "bash", arguments: { commands: "pwd" } },
+            { type: "toolCall", id: "call_2", name: "bash", arguments: { command: "pwd" } },
         ],
     });
 });
 
 test("OpenAI tool calls keep invalid arguments and valid calls in the same response", () => {
-    for (const argumentsJson of [' {"commands": ', "[]", "null", '"pwd"', "42", "true"]) {
+    for (const argumentsJson of [' {"command": ', "[]", "null", '"pwd"', "42", "true"]) {
         const invalid: Responses.ResponseFunctionToolCall = {
             type: "function_call",
             id: "fc_invalid",

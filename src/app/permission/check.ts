@@ -24,7 +24,7 @@ export function createPermissionCheck({ workspace, parseBash, askPermission }: P
         signal?.throwIfAborted();
         const finding = evaluatePermission(call, {
             workspace,
-            bash: call.name === "bash" ? parseBash(String(call.arguments.commands ?? "")) : undefined,
+            bash: call.name === "bash" ? parseBash(String(call.arguments.command ?? "")) : undefined,
         });
         if (finding.permission !== "ask") {
             return { permission: finding.permission, message: finding.message };
