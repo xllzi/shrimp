@@ -96,7 +96,7 @@ export async function withDockerEval<T>({ checkout, baseCommit, baseImage, image
         if (image === undefined) onProgress?.({ stage: "image_build" });
         const workerImage = image ?? await docker([
             "build", "--load", "--quiet", ...buildOptions, "--file", join(root, "src/eval/Dockerfile"), root,
-        ], signal, 300_000);
+        ], signal, 600_000);
         onProgress?.({ stage: "container_setup", workerImageId: image === undefined ? workerImage : undefined });
         signal.throwIfAborted();
 
