@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --experimental-strip-types --test --test-isolation=none src/adapter/llm.test.ts src/app/permission/rules.test.ts src/adapter/bash.test.ts src/app/permission/check.test.ts src/app/agent/loop.test.ts src/main.test.ts src/app/tools/handlers.test.ts",
     "dev": "node --env-file=.env src/main.ts",
+    "eval": "node --env-file-if-exists=.env src/eval/main.ts",
     "check": "tsc --noEmit"
   },
   "keywords": [],
