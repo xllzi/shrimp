@@ -7,9 +7,19 @@ import type { State } from "../agent/types.ts";
 export type ToolExecutionResult = {
     output: string;
     status: "completed" | "invalid_arguments" | "timeout" | "error";
+    exit_code?: number;
+    error_type?: string;
 };
 export type ToolCallStatus = ToolExecutionResult["status"] | "cancelled" | "denied";
 export type ToolFn = (args: unknown, state: State, signal?: AbortSignal) => ToolExecutionResult | Promise<ToolExecutionResult>;
+
+export function toolErrorResult(error: unknown): ToolExecutionResult {
+    return {
+        output: String(error),
+        status: "error",
+        ...(error instanceof Error ? { error_type: error.name } : {}),
+    };
+}
 
 export const bashTool = {
     description: "run bash commands",
@@ -69,6 +79,7 @@ export const bashTool = {
                     resolve({
                         output: `Error: Bash command failed (${exitSignal ?? code}): ${Buffer.concat(stderr).toString()}`,
                         status: "error",
+                        ...(code === null ? {} : { exit_code: code }),
                     });
                 }
                 else resolve({ output: Buffer.concat(stdout).toString(), status: "completed" });
@@ -102,7 +113,7 @@ export const readFileTool = {
             signal?.throwIfAborted();
         } catch (err) {
             signal?.throwIfAborted();
-            return { output: String(err), status: "error" };
+            return toolErrorResult(err);
         }
         let hash = createHash("sha256").update(content, "utf8").digest("hex");
         state.readFileHashes.set(filePath, hash);
@@ -129,7 +140,7 @@ export const writeFileTool = {
             await writeFile(filePath, content, { signal });
         } catch (err) {
             signal?.throwIfAborted();
-            return { output: String(err), status: "error" };
+            return toolErrorResult(err);
         }
         let hash = createHash("sha256").update(content, "utf8").digest("hex");
         state.readFileHashes.set(filePath, hash);
@@ -191,7 +202,7 @@ export const editFileTool = {
             return { output: "replace text successfully", status: "completed" };
         } catch (err) {
             signal?.throwIfAborted();
-            return { output: String(err), status: "error" };
+            return toolErrorResult(err);
         }
     },
 };

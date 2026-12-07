@@ -282,7 +282,36 @@ test("trace records requested tool arguments and shares tool status with output"
     assert.deepEqual(output, ["invalid_arguments", "invalid_arguments", "denied", "error"].map(status => ({
         type: "tool.finished", tool_name: "read_file", status,
     })));
-    assert.doesNotMatch(JSON.stringify(events), /private permission detail|ENOTDIR/);
+    const failure = events.find(event => event.type === "tool.finished" && event.tool_call_id === "failure");
+    assert.ok(failure?.type === "tool.finished");
+    assert.equal(failure.error_type, "Error");
+    assert.match(failure.diagnostic ?? "", /ENOENT|ENOTDIR/);
+    assert.doesNotMatch(JSON.stringify(events), /private permission detail/);
+});
+
+test("trace retains a short failure diagnostic and the tool returns its full result", async (t) => {
+    const events: TraceEvent[] = [];
+    const state = { messages: history(), loopCount: 0, readFileHashes: new Map(), usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 } };
+    const lastLine = `ImportError: ${"x".repeat(300)}`;
+    const failureOutput = `Traceback details\n${lastLine}\n`;
+    const first = responseOutputToMessage([
+        { type: "function_call", call_id: "failure", name: "bash", arguments: '{"command":"failing"}' },
+        { type: "function_call", call_id: "success", name: "bash", arguments: '{"command":"succeeding"}' },
+    ]);
+    t.mock.method(LLM_ADAPTERS, "anthropic-messages", async (request: LlmRequest) => request.messages.length === 1 ? first : reply);
+
+    const result = await runAgentLoop(state, async () => ({ permission: "allow", message: "" }),
+        undefined, event => events.push(event), undefined, async call => call.id === "failure"
+            ? { output: failureOutput, status: "error", exit_code: 1 }
+            : { output: "Successful tool output.", status: "completed" });
+
+    assert.equal(result.stop_reason, "completed");
+    assert.deepEqual(events.flatMap(event => event.type === "tool.finished" ? [[event.diagnostic, event.exit_code]] : []), [
+        [lastLine.slice(0, 240), 1], [undefined, undefined],
+    ]);
+    assert.deepEqual(state.messages[2], {
+        role: "tool", toolCallId: "failure", toolName: "bash", content: [{ type: "text", text: failureOutput }],
+    });
 });
 
 test("an unexpected tool lifecycle error closes its trace and still rejects the run", async (t) => {
@@ -298,7 +327,9 @@ test("an unexpected tool lifecycle error closes its trace and still rejects the 
     assert.deepEqual(events.map(event => event.type), ["run.started", "model.started", "model.finished", "tool.started", "tool.finished", "run.finished"]);
     assert.deepEqual(events.flatMap(event => event.type === "tool.finished" ? [event.status] : []), ["error"]);
     assert.deepEqual(events.flatMap(event => event.type === "run.finished" ? [event.stop_reason] : []), ["error"]);
-    assert.doesNotMatch(JSON.stringify(events), /Unexpected permission failure/);
+    assert.deepEqual(events.flatMap(event => event.type === "tool.finished" ? [[event.error_type, event.diagnostic]] : []), [
+        ["Error", "Error: Unexpected permission failure."],
+    ]);
 });
 
 function useTestKey(t: TestContext, api: LlmApi): void {

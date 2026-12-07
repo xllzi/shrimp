@@ -21,7 +21,7 @@ Every event has `type`, `attempt_id`, `sequence`, and `timestamp`. The sequence 
 | `model.started` | `round`: model request number, starting at 1 for each attempt. |
 | `model.finished` | `round`, `duration_ms`, `status`, and `usage` when a response exists. |
 | `tool.started` | `round`, `tool_call_id`, `tool_name`, `arguments`. |
-| `tool.finished` | `round`, `tool_call_id`, `tool_name`, `duration_ms`, `status`. |
+| `tool.finished` | `round`, `tool_call_id`, `tool_name`, `duration_ms`, `status`. A failed call includes a short `diagnostic` and can include an `exit_code` or `error_type`. |
 
 `usage` contains `input_tokens`, `output_tokens`, and `cache_read_tokens` for that response. A run stop reason is `completed`, `cancelled`, `model_error`, or `error`. A model status is `completed`, `cancelled`, or `error`. A tool status is `completed`, `cancelled`, `denied`, `invalid_arguments`, `timeout`, or `error`.
 
@@ -31,6 +31,6 @@ Use `attempt_id` and `sequence` to order events within an attempt. Use `round` t
 
 ## Scope and failures
 
-The trace includes tool arguments, model and tool names, identifiers, timings, statuses, and token counts. It omits prompts, reply text, thinking text, and tool results.
+The trace includes tool arguments, model and tool names, identifiers, timings, statuses, and token counts. For a failed tool call, it records up to 240 characters from the last line of the failure message.
 
 The trace sink is separate from the `onOutput` callback that streams text and tool status to the terminal. See [Streaming output](streaming-output.md). If a trace file operation fails, the CLI writes one warning to stderr and disables further trace writes for the session. The agent continues; earlier trace files can be incomplete.

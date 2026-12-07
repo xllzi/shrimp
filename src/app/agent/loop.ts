@@ -3,8 +3,8 @@ import type { AssistantMessage, InvalidToolCall, State, ToolCall, ToolResultMess
 import { applyModelResponse, applyPostToolUse, applyPreToolUse, applyStop } from "./hooks.ts";
 import { runTool, TOOL_DEFINITIONS } from "../tools/registry.ts";
 import type { PermissionCheck } from "../permission/check.ts";
-import type { ToolCallStatus } from "../tools/handlers.ts";
-import { createRunTrace, type EmitTrace, type RunStopReason, type TraceSink } from "./trace.ts";
+import { toolErrorResult, type ToolCallStatus, type ToolExecutionResult } from "../tools/handlers.ts";
+import { createRunTrace, summarizeToolFailure, type EmitTrace, type RunStopReason, type TraceSink } from "./trace.ts";
 
 const MODEL: ModelConfig = {
     api: "anthropic-messages",
@@ -135,7 +135,8 @@ async function executeToolCall(
     });
     const startedAt = performance.now();
     let status: ToolCallStatus = "error";
-    let output: string;
+    let output = "";
+    let toolResult: ToolExecutionResult | undefined;
     try {
         // Keep a result for each call, even if cancellation prevents its execution.
         if (signal?.aborted) {
@@ -150,9 +151,9 @@ async function executeToolCall(
             const finding = await permissionCheck(call, signal);
             signal?.throwIfAborted();
             if (finding.permission === "allow") {
-                const result = await executeTool(call, state, signal);
-                output = result.output;
-                status = result.status;
+                toolResult = await executeTool(call, state, signal);
+                output = toolResult.output;
+                status = toolResult.status;
             } else {
                 status = "denied";
                 output = finding.permission + ": " + finding.message;
@@ -162,12 +163,24 @@ async function executeToolCall(
     } catch (error) {
         if (!signal?.aborted) {
             status = "error";
+            toolResult = toolErrorResult(error);
             throw error;
         }
         status = "cancelled";
         output = "Tool execution cancelled.";
+        toolResult = undefined;
     } finally {
-        trace?.({ type: "tool.finished", ...traceFields, duration_ms: performance.now() - startedAt, status });
+        trace?.({
+            type: "tool.finished",
+            ...traceFields,
+            duration_ms: performance.now() - startedAt,
+            status,
+            ...(status === "completed" ? {} : {
+                diagnostic: status === "denied" ? "Tool permission denied." : summarizeToolFailure(toolResult?.output ?? output),
+                exit_code: toolResult?.exit_code,
+                error_type: toolResult?.error_type,
+            }),
+        });
         onOutput?.({ type: "tool.finished", tool_name: call.name, status });
     }
     return { role: "tool", toolCallId: call.id, toolName: call.name, content: [{ type: "text", text: output }] };

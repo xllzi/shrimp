@@ -15,6 +15,9 @@ export interface EvalEnvironment {
     collectPatch: (signal: AbortSignal) => Promise<string>;
 }
 
+export type DockerEvalStage = "image_build" | "container_setup" | "cleanup";
+type DockerEvalProgress = { stage: DockerEvalStage; workerImageId?: string };
+
 const execFileAsync = promisify(execFile);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -73,24 +76,28 @@ async function withWorker<T>(container: string, baseCommit: string, signal: Abor
     }
 }
 
-export async function withDockerEval<T>({ checkout, baseCommit, baseImage, image, signal }: {
+export async function withDockerEval<T>({ checkout, baseCommit, baseImage, image, signal, onProgress }: {
     checkout: string;
     baseCommit: string;
     baseImage?: string;
     image?: string;
     signal: AbortSignal;
+    onProgress?: (progress: DockerEvalProgress) => void;
 }, run: (env: EvalEnvironment) => Promise<T>) {
     const staging = await mkdtemp(join(tmpdir(), "shrimp-eval-"));
     const container = `shrimp-eval-${randomUUID()}`;
+    let completed = false;
     try {
         const snapshot = join(staging, "base.git");
         await snapshotCheckout(checkout, baseCommit, snapshot, signal);
         const buildOptions = baseImage === undefined
             ? ["--tag", "shrimp-eval:local"]
             : ["--target", "swebench", "--build-arg", `SWEBENCH_IMAGE=${baseImage}`];
+        if (image === undefined) onProgress?.({ stage: "image_build" });
         const workerImage = image ?? await docker([
             "build", "--load", "--quiet", ...buildOptions, "--file", join(root, "src/eval/Dockerfile"), root,
         ], signal, 300_000);
+        onProgress?.({ stage: "container_setup", workerImageId: image === undefined ? workerImage : undefined });
         signal.throwIfAborted();
 
         try {
@@ -100,16 +107,29 @@ export async function withDockerEval<T>({ checkout, baseCommit, baseImage, image
                 "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512",
                 "--workdir", "/workspace", "--entrypoint", "node", "--", workerImage, "/opt/shrimp/src/eval/worker.ts",
             ]);
+            if (onProgress) {
+                const actualImageId = await docker(["container", "inspect", "--format", "{{.Image}}", container], signal, 5_000)
+                    .catch(() => undefined);
+                onProgress({ stage: "container_setup", workerImageId: actualImageId });
+            }
             signal.throwIfAborted();
             await docker(["cp", snapshot, `${container}:${CONTAINER_SNAPSHOT}`], signal, 120_000);
             signal.throwIfAborted();
-            return await withWorker(container, baseCommit, signal, run);
+            const result = await withWorker(container, baseCommit, signal, run);
+            completed = true;
+            onProgress?.({ stage: "cleanup" });
+            return result;
         } finally {
             await docker(["rm", "--force", "--volumes", container]).catch(error => {
-                if (!String(error).includes(`No such container: ${container}`)) throw error;
+                if (String(error).includes(`No such container: ${container}`)) return;
+                if (completed) throw error;
+                console.error(String(error));
             });
         }
     } finally {
-        await rm(staging, { recursive: true, force: true });
+        await rm(staging, { recursive: true, force: true }).catch(error => {
+            if (completed) throw error;
+            console.error(String(error));
+        });
     }
 }

@@ -66,8 +66,8 @@ The runner uses Shrimp's current model and `.env`. When `.env` sets an Anthropic
 Each invocation prints a new directory under `.artifacts/eval`. Pass an optional third path to choose another output root outside the checkout.
 
 - `predictions.jsonl` contains one SWE-bench prediction with `instance_id`, `model_name_or_path`, and `model_patch`. A completed run with no edits produces an empty patch.
-- `result.json` records the stop reason and links the instance to its `attempt_id`. Use that ID to find `traces/<attempt_id>.jsonl`.
-- The command exits with a failure status on a model error or cancellation. If `agentLoop` starts, the eval runner keeps the trace and writes `result.json`.
+- `result.json` records the stop reason, `shrimp_commit`, `shrimp_dirty`, `worker_image_id`, and `timeout_seconds`. The runner writes the result even when container preparation fails. A failed run records an `error` and `failure_stage`.
+- If the agent starts, `result.json` links the instance to its `attempt_id`. Use that ID to find `traces/<attempt_id>.jsonl`. The command exits with a failure status on a model error or cancellation.
 
 ## Run SWE-bench Lite
 

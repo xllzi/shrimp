@@ -3,10 +3,13 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs, parseEnv } from "node:util";
 import { z } from "zod";
 import { createJsonlTraceSink } from "../adapter/trace.ts";
-import { withDockerEval } from "./docker.ts";
+import type { RunStopReason } from "../app/agent/trace.ts";
+import { readCheckoutVersion } from "./checkout.ts";
+import { withDockerEval, type DockerEvalStage } from "./docker.ts";
 import { runEvalCase } from "./runner.ts";
 
 const usage = "Usage: npm run eval -- <case.json> <checkout> [output-root] [--timeout-seconds 300] [--image IMAGE]";
+type EvalStage = DockerEvalStage | "snapshot" | "agent" | "collect_patch" | "write_prediction";
 
 const instanceSchema = z.object({
     instance_id: z.string().min(1),
@@ -73,6 +76,13 @@ async function main() {
     const runDirectory = await mkdtemp(join(outputDirectory, "run-"));
     console.log(runDirectory);
 
+    const version = await readCheckoutVersion(resolve(import.meta.dirname, "../.."));
+    const traceSink = createJsonlTraceSink(join(runDirectory, "traces"));
+    let attempt: { attempt_id: string; model_name_or_path: string } | undefined;
+    let workerImageId: string | null = null;
+    let stage: EvalStage = "snapshot";
+    let stopReason: RunStopReason = "error";
+    let failure: { stage: EvalStage; message: string } | undefined;
     const interrupted = new AbortController();
     const interrupt = () => interrupted.abort();
     process.on("SIGINT", interrupt);
@@ -84,35 +94,65 @@ async function main() {
             baseImage: task.image,
             image: values.image,
             signal: interrupted.signal,
+            onProgress: progress => {
+                stage = progress.stage;
+                workerImageId = progress.workerImageId || workerImageId;
+            },
         }, async environment => {
+            stage = "agent";
             const signal = AbortSignal.any([interrupted.signal, AbortSignal.timeout(timeout)]);
             const prompt = `Resolve the issue at /workspace. Use the tools and dependencies available locally. Leave your changes in the checkout.\n\n${task.problem_statement}`;
             const result = await runEvalCase(prompt, {
-                environment,
+                environment: {
+                    ...environment,
+                    collectPatch: patchSignal => {
+                        stage = "collect_patch";
+                        return environment.collectPatch(patchSignal);
+                    },
+                },
                 signal,
-                traceSink: createJsonlTraceSink(join(runDirectory, "traces")),
+                traceSink(event) {
+                    if (event.type === "run.started") {
+                        attempt = { attempt_id: event.attempt_id, model_name_or_path: event.model };
+                    }
+                    traceSink(event);
+                },
             });
 
-            const model = { instance_id: task.instance_id, model_name_or_path: result.model };
-            await writeFile(join(runDirectory, "result.json"), JSON.stringify({
-                ...model,
-                attempt_id: result.attemptId,
-                stop_reason: result.stop_reason,
-                error: result.stop_reason === "model_error" ? String(result.error)
-                    : result.stop_reason === "cancelled" ? String(signal.reason) : undefined,
-            }, null, 2) + "\n", { mode: 0o600 });
-
+            stopReason = result.stop_reason;
             if (result.stop_reason === "model_error") throw result.error;
             if (result.stop_reason === "cancelled") throw signal.reason;
 
             // When the prediction file appears, it contains a complete JSON line.
+            stage = "write_prediction";
+            const model = { instance_id: task.instance_id, model_name_or_path: result.model };
             const pending = join(runDirectory, "predictions.tmp");
             await writeFile(pending, JSON.stringify({ ...model, model_patch: result.patch }) + "\n", { mode: 0o600 });
             await rename(pending, join(runDirectory, "predictions.jsonl"));
         });
+    } catch (error) {
+        failure = { stage, message: String(error) };
+        throw error;
     } finally {
         process.off("SIGINT", interrupt);
         process.off("SIGTERM", interrupt);
+        try {
+            const pending = join(runDirectory, "result.tmp");
+            await writeFile(pending, JSON.stringify({
+                instance_id: task.instance_id,
+                ...version,
+                worker_image_id: workerImageId,
+                timeout_seconds: timeout / 1000,
+                ...attempt,
+                stop_reason: stopReason,
+                failure_stage: failure?.stage ?? null,
+                error: failure?.message,
+            }, null, 2) + "\n", { mode: 0o600 });
+            await rename(pending, join(runDirectory, "result.json"));
+        } catch (error) {
+            if (!failure) throw error;
+            console.error(`Could not write eval result: ${error}`);
+        }
     }
 }
 

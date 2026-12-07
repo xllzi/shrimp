@@ -18,6 +18,16 @@ async function git(args: string[], { cwd, signal, env = process.env }: {
     return stdout;
 }
 
+export async function readCheckoutVersion(cwd: string) {
+    const status = await git([
+        "--no-optional-locks", "-c", "core.fsmonitor=false",
+        "status", "--porcelain=v2", "--branch", "--untracked-files=normal",
+    ], { cwd }).catch(() => "");
+    const [head, ...entries] = status.trimEnd().split("\n");
+    const commit = /^# branch\.oid ([a-f0-9]+)$/.exec(head)?.[1] ?? null;
+    return { shrimp_commit: commit, shrimp_dirty: commit === null ? null : entries.some(line => !line.startsWith("# ")) };
+}
+
 export async function snapshotCheckout(checkout: string, baseCommit: string, snapshot: string, signal: AbortSignal) {
     const options = { cwd: checkout, signal };
     const prefix = await git(["rev-parse", "--show-prefix"], options);

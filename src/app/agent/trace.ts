@@ -12,7 +12,14 @@ type TraceEventData =
     | { type: "model.started"; round: number }
     | { type: "model.finished"; round: number; duration_ms: number; status: "completed" | "cancelled" | "error"; usage?: Usage }
     | ({ type: "tool.started"; arguments: ToolCall["arguments"] | InvalidToolCall["rawArguments"] } & ToolTraceFields)
-    | ({ type: "tool.finished"; duration_ms: number; status: ToolCallStatus } & ToolTraceFields);
+    | ({
+        type: "tool.finished";
+        duration_ms: number;
+        status: ToolCallStatus;
+        diagnostic?: string;
+        exit_code?: number;
+        error_type?: string;
+    } & ToolTraceFields);
 
 export type TraceEvent = TraceEventData & {
     attempt_id: string;
@@ -22,6 +29,13 @@ export type TraceEvent = TraceEventData & {
 
 export type TraceSink = (event: TraceEvent) => void;
 export type EmitTrace = (event: TraceEventData) => void;
+
+/** Keep the last diagnostic line, where a traceback usually names the exception. */
+export function summarizeToolFailure(output: string): string {
+    const trimmed = output.trimEnd();
+    const lastBreak = Math.max(trimmed.lastIndexOf("\r"), trimmed.lastIndexOf("\n"));
+    return trimmed.slice(lastBreak + 1).trimStart().slice(0, 240);
+}
 
 /** All events in a run have the same attempt ID. The sequence number increases for each event. */
 export function createRunTrace(sink: TraceSink): EmitTrace {

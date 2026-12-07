@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { State, ToolCall } from "../agent/types.ts";
 import type { ToolDefinition } from "./definitions.ts";
-import { bashTool, editFileTool, readFileTool, writeFileTool, type ToolExecutionResult, type ToolFn } from "./handlers.ts";
+import { bashTool, editFileTool, readFileTool, toolErrorResult, writeFileTool, type ToolExecutionResult, type ToolFn } from "./handlers.ts";
 
 interface RegisteredTool {
     description: string;
@@ -33,6 +33,6 @@ export async function runTool(call: ToolCall, state: State, signal?: AbortSignal
     } catch (error) {
         // Let the agent handle cancellation before converting a handler failure to a tool result.
         signal?.throwIfAborted();
-        return { output: String(error), status: "error" };
+        return toolErrorResult(error);
     }
 }

@@ -142,6 +142,7 @@ test("bash preserves stdout and reports command failures", async () => {
     assert.deepEqual(await callTool("bash", { command: "printf failure >&2; exit 7" }, state), {
         output: "Error: Bash command failed (7): failure",
         status: "error",
+        exit_code: 7,
     });
 });
 
